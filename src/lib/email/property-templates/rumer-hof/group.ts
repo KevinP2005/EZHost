@@ -121,7 +121,7 @@ export function summarizeGroupOffer(data: OfferEmailData): GroupOfferSummary {
     rooms: data.groups.reduce((sum, group) => sum + group.quantity, 0),
     prices: [...lines.values()].map((line) => ({ ...line.build(line.quantity), amount: line.amount })),
     services: [
-      ...(localTax > 0 ? [{ label: `${taxedGuests} x exkl. Ortstaxe`, unitPrice: null, amount: localTax }] : []),
+      ...(localTax > 0 ? [{ label: `${taxedGuests} x Ortstaxe`, unitPrice: null, amount: localTax }] : []),
       ...[...extras].map(([label, entry]) => ({
         label: entry.count > 1 ? `${entry.count} x ${label}` : label,
         unitPrice: null,

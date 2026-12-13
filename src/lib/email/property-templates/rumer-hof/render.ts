@@ -91,7 +91,7 @@ ${detailsCell}
 
   const services = [
     group.localTax != null && group.localTax > 0
-      ? priceRow(`${group.adults} x exkl. Ortstaxe`, '', money(group.localTax))
+      ? priceRow(`${group.adults} x Ortstaxe`, '', money(group.localTax))
       : null,
     ...group.extras.map((extra) => priceRow(escapeHtml(extra.label), '', money(extra.amount))),
   ].filter(Boolean)
@@ -195,7 +195,7 @@ function renderText(data: OfferEmailData, note?: string) {
     )
     if (group.rateLabel) lines.push(`Rate: ${group.rateLabel.replace(/\s*\r?\n\s*/g, ' ')}`)
     lines.push(`Übernachtung: ${money(group.subtotal)}`)
-    if (group.localTax != null && group.localTax > 0) lines.push(`${group.adults} x exkl. Ortstaxe: ${money(group.localTax)}`)
+    if (group.localTax != null && group.localTax > 0) lines.push(`${group.adults} x Ortstaxe: ${money(group.localTax)}`)
     for (const extra of group.extras) lines.push(`${extra.label}: ${money(extra.amount)}`)
     lines.push(`Gesamtpreis pro Zimmer: ${money(group.roomTotal)}`)
   }
