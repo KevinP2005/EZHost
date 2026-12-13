@@ -2,6 +2,7 @@ import { requireRole } from '@/lib/auth'
 import { AvailabilityCalendar, BookingMatrix, CreateServiceStartForm, GuestDetailsStep } from '@/components/stays/create-stay-form'
 import { getPropertyScope, hasPropertyScope } from '@/lib/services/properties'
 import { getCategoryAvailability } from '@/lib/services/availability'
+import { getPropertyGuestRules } from '@/lib/services/guest-rules'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'New Service' }
@@ -122,11 +123,14 @@ export default async function NewStayPage({ searchParams }: NewStayPageProps) {
   if (params.step === 'booking' && params.service && params.property) {
     const selectedProperty = scope.properties.find((property) => property.id === params.property)
     const period = derivePeriod(params.dates)
-    const categories = await getCategoryAvailability({
-      propertyId: params.property,
-      checkInDate: period.checkInDate,
-      checkOutDate: period.checkOutDate,
-    })
+    const [categories, guestRules] = await Promise.all([
+      getCategoryAvailability({
+        propertyId: params.property,
+        checkInDate: period.checkInDate,
+        checkOutDate: period.checkOutDate,
+      }),
+      getPropertyGuestRules(params.property),
+    ])
 
     return (
       <div className="flex min-h-[calc(100vh-7rem)] items-center justify-center py-6">
@@ -139,6 +143,7 @@ export default async function NewStayPage({ searchParams }: NewStayPageProps) {
             propertyName={selectedProperty?.name}
             dates={period.dates}
             categories={categories}
+            guestRules={guestRules}
           />
         </div>
       </div>
@@ -150,11 +155,14 @@ export default async function NewStayPage({ searchParams }: NewStayPageProps) {
     const period = derivePeriod(params.dates)
     // Re-read availability here too: the guest step shows the final summary and
     // must not present a category that filled up while the form was open.
-    const categories = await getCategoryAvailability({
-      propertyId: params.property,
-      checkInDate: period.checkInDate,
-      checkOutDate: period.checkOutDate,
-    })
+    const [categories, guestRules] = await Promise.all([
+      getCategoryAvailability({
+        propertyId: params.property,
+        checkInDate: period.checkInDate,
+        checkOutDate: period.checkOutDate,
+      }),
+      getPropertyGuestRules(params.property),
+    ])
 
     return (
       <div className="flex min-h-[calc(100vh-7rem)] items-center justify-center py-6">
@@ -169,6 +177,7 @@ export default async function NewStayPage({ searchParams }: NewStayPageProps) {
             positions={params.positions}
             extras={params.extras}
             categories={categories}
+            guestRules={guestRules}
           />
         </div>
       </div>

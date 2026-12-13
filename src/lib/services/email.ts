@@ -5,6 +5,8 @@ import {
   type BookingEmailTemplateData,
   type BookingEmailType,
 } from '@/lib/email/templates'
+import { loadOfferEmailData } from '@/lib/email/offer-email-data'
+import { getPropertyOfferRenderer } from '@/lib/email/property-templates'
 
 interface SendBookingEmailInput {
   organizationId: string
@@ -15,6 +17,10 @@ interface SendBookingEmailInput {
   hotelName: string
   roomName: string
   bookingStatus: BookingStatus
+  /** Name of the user creating the booking, for property templates with a signature. */
+  staffName?: string
+  /** Origin the mail's images are loaded from (the app's own public URL). */
+  assetBaseUrl?: string
 }
 
 export interface SendBookingEmailResult {
@@ -158,7 +164,17 @@ export async function sendBookingEmail(input: SendBookingEmailInput): Promise<Se
       arrivalTime: input.stay.arrival_time ?? undefined,
       hotelEmail: replyTo,
     }
-    const template = renderBookingEmailTemplate(emailType, templateData)
+    // A property with its own offer template (e.g. Rumer Hof) gets that one;
+    // every other property keeps the generic EZHost template.
+    const propertyRenderer = emailType === 'OFFER' && input.assetBaseUrl
+      ? getPropertyOfferRenderer(input.reservation.property_id)
+      : null
+    const template = propertyRenderer
+      ? propertyRenderer(
+          await loadOfferEmailData(await createClient(), input.reservation.id, input.staffName ?? null),
+          { assetBaseUrl: input.assetBaseUrl! },
+        )
+      : renderBookingEmailTemplate(emailType, templateData)
     const resendEmailId = await sendResendEmail({
       from,
       to: input.recipient,

@@ -63,9 +63,18 @@ export interface Property {
   organization_id: string
   name: string
   type: PropertyType
+  /** Street line. */
   address: string | null
+  postal_code: string | null
   city: string | null
   country: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
+  /** Guest-facing text per booking rate code (see src/lib/rates.ts). */
+  rate_texts: Record<string, string>
+  /** Group conditions for group offer mails (limited HTML, see group-conditions.ts). NULL = template default. */
+  group_offer_text: string | null
   timezone: string
   active: boolean
   created_at: string
@@ -111,6 +120,8 @@ export interface Unit {
   updated_at: string
 }
 
+export type GuestSalutation = 'MR' | 'MS'
+
 export interface Guest {
   id: string
   organization_id: string
@@ -120,7 +131,14 @@ export interface Guest {
   phone: string | null
   date_of_birth: string | null
   nationality: string | null
+  salutation: GuestSalutation | null
+  title: string | null
+  /** Street line (older rows may hold a full free-text address). */
   address: string | null
+  postal_code: string | null
+  city: string | null
+  /** ISO 3166-1 alpha-2, e.g. AT. */
+  country: string | null
   document_type: string | null
   document_number: string | null
   company: string | null

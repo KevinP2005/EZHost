@@ -11,10 +11,11 @@ import { EmailComposer } from './email-composer'
 
 interface MailingTabProps {
   stayId: string
+  propertyId: string
   hotelName: string
 }
 
-export function MailingTab({ stayId, hotelName }: MailingTabProps) {
+export function MailingTab({ stayId, propertyId, hotelName }: MailingTabProps) {
   const [data, setData] = useState<MailingTabData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -74,6 +75,7 @@ export function MailingTab({ stayId, hotelName }: MailingTabProps) {
     <div className="space-y-8">
       <EmailComposer
         stayId={stayId}
+        propertyId={propertyId}
         defaultRecipient={data.guestEmail ?? ''}
         hotelName={hotelName}
         canSend={canSend}

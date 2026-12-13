@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { useState } from 'react'
+import { COUNTRY_CODES, countryName } from '@/lib/countries'
 
 export function CreateGuestForm() {
   const router = useRouter()
@@ -48,6 +49,20 @@ export function CreateGuestForm() {
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       <Card>
         <CardContent className="pt-6 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="salutation">Salutation</Label>
+              <select id="salutation" className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" {...register('salutation')}>
+                <option value="">No salutation</option>
+                <option value="MR">Mr</option>
+                <option value="MS">Ms</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="title">Title</Label>
+              <Input id="title" placeholder="e.g. Dr." {...register('title')} />
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="first_name">First Name *</Label>
@@ -91,8 +106,27 @@ export function CreateGuestForm() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="address">Address</Label>
-            <Input id="address" {...register('address')} />
+            <Label htmlFor="address">Street and number</Label>
+            <Input id="address" autoComplete="address-line1" {...register('address')} />
+          </div>
+          <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="postal_code">Postal code</Label>
+              <Input id="postal_code" autoComplete="postal-code" {...register('postal_code')} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="city">City</Label>
+              <Input id="city" autoComplete="address-level2" {...register('city')} />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="country">Country</Label>
+            <select id="country" className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" {...register('country')}>
+              <option value="">Select country</option>
+              {COUNTRY_CODES.map((code) => (
+                <option key={code} value={code}>{countryName(code, 'en')}</option>
+              ))}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="notes">Notes</Label>

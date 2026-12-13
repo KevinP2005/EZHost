@@ -8,6 +8,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getPropertyScope, getScopePropertyIds, hasOperationalScope } from '@/lib/services/properties'
 import type { Metadata } from 'next'
+import { countryName } from '@/lib/countries'
 
 export const metadata: Metadata = { title: 'Guest Details' }
 
@@ -85,12 +86,13 @@ export default async function GuestDetailPage({ params }: Props) {
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Personal Information</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          <InfoRow label="Full Name" value={`${guest.first_name} ${guest.last_name}`} />
+          <InfoRow label="Salutation" value={guest.salutation === 'MR' ? 'Mr' : guest.salutation === 'MS' ? 'Ms' : null} />
+          <InfoRow label="Full Name" value={[guest.title, guest.first_name, guest.last_name].filter(Boolean).join(' ')} />
           <InfoRow label="Email" value={guest.email} />
           <InfoRow label="Phone" value={guest.phone} />
           <InfoRow label="Nationality" value={guest.nationality} />
           <InfoRow label="Date of Birth" value={guest.date_of_birth ? format(parseISO(guest.date_of_birth), 'd MMMM yyyy') : null} />
-          <InfoRow label="Address" value={guest.address} />
+          <InfoRow label="Address" value={[guest.address, [guest.postal_code, guest.city].filter(Boolean).join(' '), countryName(guest.country, 'en')].filter(Boolean).join(', ') || null} />
         </CardContent>
       </Card>
 

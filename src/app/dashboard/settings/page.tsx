@@ -1,22 +1,34 @@
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { SettingsView } from '@/components/settings/settings-view'
+import { getPropertyScope } from '@/lib/services/properties'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = { title: 'Settings' }
 
-export default async function SettingsPage() {
+interface Props {
+  searchParams: Promise<{ property?: string }>
+}
+
+export default async function SettingsPage({ searchParams }: Props) {
   const profile = await requireRole(['SUPER_ADMIN', 'ORG_ADMIN'])
   const supabase = await createClient()
+  const params = await searchParams
 
-  if (!profile.organization_id) {
-    return <p className="text-muted-foreground text-sm">Select an organization context to manage settings.</p>
+  // Super admins have no organization of their own: use the one of the
+  // accommodation picked in the top bar, like the other dashboard pages.
+  const organizationId = profile.organization_id
+    ?? (await getPropertyScope(profile, params.property))?.organizationId
+    ?? null
+
+  if (!organizationId) {
+    return <p className="text-muted-foreground text-sm">Select an accommodation in the top bar to manage its settings.</p>
   }
 
   const [{ data: org }, { data: properties }, { data: teamMembers }] = await Promise.all([
-    supabase.from('organizations').select('*').eq('id', profile.organization_id).single(),
-    supabase.from('properties').select('*').eq('organization_id', profile.organization_id),
-    supabase.from('profiles').select('id, name, email, role, status').eq('organization_id', profile.organization_id).order('name'),
+    supabase.from('organizations').select('*').eq('id', organizationId).single(),
+    supabase.from('properties').select('*').eq('organization_id', organizationId),
+    supabase.from('profiles').select('id, name, email, role, status').eq('organization_id', organizationId).order('name'),
   ])
 
   return (

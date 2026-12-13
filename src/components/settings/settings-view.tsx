@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PropertyContactForm } from '@/components/settings/property-contact-form'
 
 const roleColors: Record<string, string> = {
   SUPER_ADMIN: 'bg-purple-50 text-purple-700',
@@ -69,8 +70,8 @@ export function SettingsView({ organization, properties, teamMembers }: Props) {
                         </span>
                       </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">{[p.address, p.city, p.country].filter(Boolean).join(', ')}</p>
                     <p className="text-xs text-muted-foreground">Timezone: {p.timezone}</p>
+                    <PropertyContactForm property={p} />
                   </CardContent>
                 </Card>
               ))}

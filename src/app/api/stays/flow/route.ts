@@ -79,6 +79,8 @@ export async function POST(request: Request) {
         hotelName: property.name,
         roomName: firstStay?.room_label ?? 'Zimmer',
         bookingStatus: parsed.data.booking_status,
+        staffName: profile.name,
+        assetBaseUrl: new URL(request.url).origin,
       })
     }
 

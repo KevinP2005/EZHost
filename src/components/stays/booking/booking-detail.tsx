@@ -146,7 +146,7 @@ export function BookingDetail({ stay, reservationStays, stayGuests, notes, canEd
               </TabsContent>
 
               <TabsContent value="mailing">
-                <MailingTab stayId={stay.id} hotelName={stay.properties?.name ?? ''} />
+                <MailingTab stayId={stay.id} propertyId={stay.property_id} hotelName={stay.properties?.name ?? ''} />
               </TabsContent>
 
               <TabsContent value="summary">

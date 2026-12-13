@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { RATE_OPTIONS } from '@/lib/rates'
+import { COUNTRY_CODES, countryName } from '@/lib/countries'
 import {
   Baby,
   BedDouble,
@@ -36,6 +38,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { localTaxForRoom, type PropertyGuestRules } from '@/lib/guest-rules'
 
 type ServiceType = 'overnight_stay' | 'meeting_room' | 'wellness_services'
 
@@ -77,13 +80,6 @@ export interface BookingCategory {
   baseRate: number | null
 }
 
-interface RateOption {
-  id: string
-  label: string
-  description: string
-  modifier: number
-}
-
 interface ExtraOption {
   id: string
   label: string
@@ -101,6 +97,8 @@ interface CategorySelection {
   adults: number
   children: number
   rateId: string
+  /** Age group per child, one array per room ('' = not chosen yet). */
+  childAges: string[][]
 }
 
 /** One entry per selected category, handed to the creation payload. */
@@ -113,6 +111,8 @@ interface BookingPosition {
   rate_label: string
   room_label: string
   nightly_rate: number
+  /** Age group per child, one array per booked room. */
+  child_age_groups: string[][]
   price_details: Record<string, unknown>
 }
 
@@ -151,35 +151,8 @@ const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** Placeholder prices for categories without a stored base_rate. */
 const defaultRoomBasePrices = [145, 190, 245, 285, 320, 360]
 
-// Fixed offsets from the base price until rates become configurable per
-// property. Non-cancellable has no known discount yet, so it starts at the
-// regular price; staff can override it per booking.
-const rateOptions: RateOption[] = [
-  {
-    id: 'standard',
-    label: 'Standard',
-    description: 'Regular rate',
-    modifier: 0,
-  },
-  {
-    id: 'breakfast',
-    label: 'Breakfast',
-    description: 'Breakfast included',
-    modifier: 22,
-  },
-  {
-    id: 'non-cancellable',
-    label: 'Non-cancellable',
-    description: 'No free cancellation',
-    modifier: 0,
-  },
-  {
-    id: 'special-rate',
-    label: 'Special Rate',
-    description: 'Limited offer',
-    modifier: -18,
-  },
-]
+// Fixed offsets from the base price until rates become configurable per property.
+const rateOptions = RATE_OPTIONS
 
 const extraOptions: ExtraOption[] = [
   {
@@ -203,6 +176,12 @@ const extraOptions: ExtraOption[] = [
 /** What an extra costs for the whole stay. */
 function extraAmount(extra: ExtraOption, nights: number) {
   return extra.perNight ? extra.price * nights : extra.price
+}
+
+const salutationLabels: Record<'none' | 'MR' | 'MS', string> = {
+  none: 'No salutation',
+  MR: 'Mr',
+  MS: 'Ms',
 }
 
 const idTypeLabels: Record<MainGuestForm['idType'], string> = {
@@ -294,10 +273,18 @@ function createInitialSelections(categories: BookingCategory[]) {
       adults: Math.min(2, category.maxAdults),
       children: 0,
       rateId: rateOptions[0]?.id ?? '',
+      childAges: [[]],
     }
 
     return selections
   }, {})
+}
+
+/** Keeps already chosen ages when rooms or children are added or removed. */
+function resizeChildAges(current: string[][], rooms: number, children: number) {
+  return Array.from({ length: rooms }, (_, room) =>
+    Array.from({ length: children }, (_, child) => current[room]?.[child] ?? ''),
+  )
 }
 
 function createInitialPriceInputs(categories: BookingCategory[]) {
@@ -326,16 +313,18 @@ function buildPositions(
       const selection = selections[category.categoryId]
       const rate = rateOptions.find((option) => option.id === selection.rateId) ?? rateOptions[0]
       const nightlyRate = Number(priceInputs[`${category.categoryId}:${rate.id}`]) || 0
+      const quantity = Math.min(selection.quantity, category.maxSelectable)
 
       return {
         category_id: category.categoryId,
-        quantity: Math.min(selection.quantity, category.maxSelectable),
+        quantity,
         adults: selection.adults,
         children: selection.children,
         rate_code: rate.id,
         rate_label: rate.label,
         room_label: category.label,
         nightly_rate: nightlyRate,
+        child_age_groups: resizeChildAges(selection.childAges, quantity, selection.children),
         price_details: {
           service_type: context.serviceType,
           rate_description: rate.description,
@@ -356,7 +345,12 @@ function decodePositions(value?: string): BookingPosition[] {
   if (!value) return []
   try {
     const parsed = JSON.parse(decodeURIComponent(value))
-    return Array.isArray(parsed) ? (parsed as BookingPosition[]) : []
+    if (!Array.isArray(parsed)) return []
+    // Older links carry no ages; normalise so every room/child has a slot.
+    return (parsed as BookingPosition[]).map((position) => ({
+      ...position,
+      child_age_groups: resizeChildAges(position.child_age_groups ?? [], position.quantity, position.children),
+    }))
   } catch {
     return []
   }
@@ -473,6 +467,7 @@ interface BookingMatrixProps {
   propertyName?: string
   dates?: string
   categories: BookingCategory[]
+  guestRules: PropertyGuestRules
 }
 
 interface GuestDetailsStepProps {
@@ -483,11 +478,19 @@ interface GuestDetailsStepProps {
   positions?: string
   extras?: string
   categories: BookingCategory[]
+  guestRules: PropertyGuestRules
 }
 
 interface MainGuestForm {
+  salutation: '' | 'MR' | 'MS'
+  title: string
   name: string
+  /** Street line. */
   address: string
+  postalCode: string
+  city: string
+  /** ISO 3166-1 alpha-2, '' = not chosen. */
+  country: string
   birthDate: string
   phone: string
   email: string
@@ -740,7 +743,106 @@ function formatBookingPeriod(dateKeys: string[]) {
   return `${format(firstDate, 'MMM d')} – ${format(lastDate, 'MMM d')}`
 }
 
-export function BookingMatrix({ serviceType, propertyId, propertyName, dates, categories }: BookingMatrixProps) {
+/** Local tax of all positions, or null when the property has no local tax rule. */
+function localTaxTotal(positions: BookingPosition[], nights: number, rules: PropertyGuestRules) {
+  if (!rules.localTax) return null
+  return positions.reduce(
+    (sum, position) =>
+      sum + (localTaxForRoom({ adults: position.adults, children: position.children, nights }, rules.localTax) ?? 0)
+        * position.quantity,
+    0,
+  )
+}
+
+function LocalTaxRow({ amount, rules }: { amount: number | null; rules: PropertyGuestRules }) {
+  if (amount == null || !rules.localTax) return null
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">Citytax (excl.)</span>
+      <span className="font-semibold text-foreground">{formatCurrency(amount)}</span>
+    </div>
+  )
+}
+
+/**
+ * Every guest of the booking, room by room. With `onChildAgeChange` the age
+ * group of each child is picked here; without it the list is read-only.
+ */
+function GuestBreakdown({
+  positions,
+  labelFor,
+  ageGroups,
+  onChildAgeChange,
+}: {
+  positions: BookingPosition[]
+  labelFor: (position: BookingPosition) => string
+  ageGroups: string[]
+  onChildAgeChange?: (categoryId: string, room: number, child: number, ageGroup: string) => void
+}) {
+  if (positions.length === 0) return null
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">Guests per room</p>
+      <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+        {positions.flatMap((position) =>
+          Array.from({ length: position.quantity }, (_, room) => (
+            <div key={`${position.category_id}-${room}`} className="rounded-md border border-border bg-background p-3">
+              <p className="text-xs font-semibold text-foreground">
+                {labelFor(position)}
+                {position.quantity > 1 && <span className="font-normal text-muted-foreground"> · Room {room + 1}</span>}
+              </p>
+              <ul className="mt-2 space-y-1.5 text-xs">
+                <li className="flex h-7 items-center justify-between gap-3">
+                  <span className="text-foreground">{position.adults}× Adult</span>
+                  <span className="text-muted-foreground">16+ years</span>
+                </li>
+                {Array.from({ length: position.children }, (_, child) => {
+                  const age = position.child_age_groups[room]?.[child] ?? ''
+                  return (
+                    <li key={`child-${child}`} className="flex h-7 items-center justify-between gap-3">
+                      <span className="text-foreground">Child {child + 1}</span>
+                      {onChildAgeChange ? (
+                        <Select
+                          value={age}
+                          onValueChange={(value) =>
+                            onChildAgeChange(position.category_id, room, child, String(value ?? ''))
+                          }
+                        >
+                          <SelectTrigger
+                            className={cn('h-7 w-[120px] text-xs', !age && 'border-primary/60')}
+                            aria-label={`Age of child ${child + 1}, ${labelFor(position)} room ${room + 1}`}
+                          >
+                            <SelectValue placeholder="Select age">{age ? `${age} years` : undefined}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent className="min-w-(--anchor-width)">
+                            {ageGroups.map((group) => (
+                              <SelectItem key={group} value={group}>
+                                {group} years
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="text-muted-foreground">{age ? `${age} years` : 'Age not set'}</span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )),
+        )}
+      </div>
+    </div>
+  )
+}
+
+function hasMissingChildAges(positions: BookingPosition[]) {
+  return positions.some((position) => position.child_age_groups.some((room) => room.some((age) => !age)))
+}
+
+export function BookingMatrix({ serviceType, propertyId, propertyName, dates, categories, guestRules }: BookingMatrixProps) {
   const router = useRouter()
   const [selectedExtraIds, setSelectedExtraIds] = useState<string[]>([])
   const [selections, setSelections] = useState<Record<string, CategorySelection>>(() => createInitialSelections(categories))
@@ -771,8 +873,9 @@ export function BookingMatrix({ serviceType, propertyId, propertyName, dates, ca
     (count, position) => count + (position.adults + position.children) * position.quantity,
     0,
   )
-  const taxPreview = Math.max(nights * 3 * totalGuests, 0)
-  const canContinue = !hasPastDates && positions.length > 0
+  const localTax = localTaxTotal(positions, nights, guestRules)
+  const missingChildAges = hasMissingChildAges(positions)
+  const canContinue = !hasPastDates && positions.length > 0 && !missingChildAges
 
   if (categories.length === 0) {
     return (
@@ -793,10 +896,20 @@ export function BookingMatrix({ serviceType, propertyId, propertyName, dates, ca
   }
 
   function updateSelection(categoryId: string, patch: Partial<CategorySelection>) {
-    setSelections((current) => ({
-      ...current,
-      [categoryId]: { ...current[categoryId], ...patch },
-    }))
+    setSelections((current) => {
+      const next = { ...current[categoryId], ...patch }
+      next.childAges = resizeChildAges(next.childAges, next.quantity, next.children)
+      return { ...current, [categoryId]: next }
+    })
+  }
+
+  function updateChildAge(categoryId: string, room: number, child: number, ageGroup: string) {
+    setSelections((current) => {
+      const entry = current[categoryId]
+      const childAges = resizeChildAges(entry.childAges, entry.quantity, entry.children)
+      childAges[room][child] = ageGroup
+      return { ...current, [categoryId]: { ...entry, childAges } }
+    })
   }
 
   /** Toggling a category leaves every other category untouched. */
@@ -1169,6 +1282,13 @@ export function BookingMatrix({ serviceType, propertyId, propertyName, dates, ca
               </div>
             </div>
 
+            <GuestBreakdown
+              positions={positions}
+              labelFor={(position) => position.room_label}
+              ageGroups={guestRules.childAgeGroups}
+              onChildAgeChange={updateChildAge}
+            />
+
             <div className="space-y-3 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-muted-foreground">Rooms</span>
@@ -1182,10 +1302,7 @@ export function BookingMatrix({ serviceType, propertyId, propertyName, dates, ca
                 <span className="text-muted-foreground">Discount</span>
                 <span className="font-semibold text-foreground">{formatCurrency(0)}</span>
               </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-muted-foreground">Local tax preview</span>
-                <span className="text-muted-foreground">not included · approx. {formatCurrency(taxPreview)}</span>
-              </div>
+              <LocalTaxRow amount={localTax} rules={guestRules} />
             </div>
 
             {selectedExtras.length > 0 && (
@@ -1212,6 +1329,12 @@ export function BookingMatrix({ serviceType, propertyId, propertyName, dates, ca
               <p className="mt-1 text-xs text-muted-foreground">Excl. local tax and applicable taxes.</p>
             </div>
 
+            {missingChildAges && (
+              <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary">
+                Select the age of every child to continue.
+              </p>
+            )}
+
             {hasPastDates && (
               <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
                 Past dates cannot be booked. Please choose a current or future stay period.
@@ -1236,11 +1359,17 @@ export function GuestDetailsStep({
   positions: encodedPositions,
   extras,
   categories,
+  guestRules,
 }: GuestDetailsStepProps) {
   const router = useRouter()
   const [mainGuest, setMainGuest] = useState<MainGuestForm>({
+    salutation: '',
+    title: '',
     name: '',
     address: '',
+    postalCode: '',
+    city: '',
+    country: '',
     birthDate: '',
     phone: '',
     email: '',
@@ -1287,7 +1416,8 @@ export function GuestDetailsStep({
     (count, position) => count + (position.adults + position.children) * position.quantity,
     0,
   )
-  const taxPreview = Math.max(nights * 3 * totalGuests, 0)
+  const localTax = localTaxTotal(positions, nights, guestRules)
+  const missingChildAges = hasMissingChildAges(positions)
   const total = roomTotal + extrasTotal
 
   if (positions.length === 0) {
@@ -1343,7 +1473,7 @@ export function GuestDetailsStep({
     }
 
     if (!mainGuest.address.trim()) {
-      toast.error('Address is required.')
+      toast.error('Street is required.')
       return
     }
 
@@ -1379,6 +1509,11 @@ export function GuestDetailsStep({
 
     if (hasPastDates) {
       toast.error('Past dates cannot be booked. Please choose a current or future stay period.')
+      return
+    }
+
+    if (missingChildAges) {
+      toast.error('Go back and select the age of every child.')
       return
     }
 
@@ -1462,6 +1597,33 @@ export function GuestDetailsStep({
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Salutation</Label>
+                <Select
+                  value={mainGuest.salutation || 'none'}
+                  onValueChange={(value) => updateMainGuest('salutation', (value === 'none' ? '' : value) as MainGuestForm['salutation'])}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{salutationLabels[mainGuest.salutation || 'none']}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{salutationLabels.none}</SelectItem>
+                    <SelectItem value="MR">{salutationLabels.MR}</SelectItem>
+                    <SelectItem value="MS">{salutationLabels.MS}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Title <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input
+                  value={mainGuest.title}
+                  onChange={(event) => updateMainGuest('title', event.target.value)}
+                  autoComplete="honorific-prefix"
+                  placeholder="e.g. Dr."
+                />
+              </div>
+
               <div className="space-y-1.5 md:col-span-2">
                 <Label>Name</Label>
                 <div data-guest-name-field="combobox-ready" className="relative">
@@ -1475,12 +1637,49 @@ export function GuestDetailsStep({
               </div>
 
               <div className="space-y-1.5 md:col-span-2">
-                <Label>Address</Label>
+                <Label>Street and number</Label>
                 <Input
                   value={mainGuest.address}
                   onChange={(event) => updateMainGuest('address', event.target.value)}
-                  autoComplete="street-address"
+                  autoComplete="address-line1"
                 />
+              </div>
+
+              <div className="grid gap-4 grid-cols-[120px_minmax(0,1fr)] md:col-span-2">
+                <div className="space-y-1.5">
+                  <Label>Postal code</Label>
+                  <Input
+                    value={mainGuest.postalCode}
+                    onChange={(event) => updateMainGuest('postalCode', event.target.value)}
+                    autoComplete="postal-code"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>City</Label>
+                  <Input
+                    value={mainGuest.city}
+                    onChange={(event) => updateMainGuest('city', event.target.value)}
+                    autoComplete="address-level2"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 md:col-span-2">
+                <Label>Country</Label>
+                <Select
+                  value={mainGuest.country || 'none'}
+                  onValueChange={(value) => updateMainGuest('country', value === 'none' ? '' : String(value ?? ''))}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>{mainGuest.country ? countryName(mainGuest.country, 'en') : 'Select country'}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Select country</SelectItem>
+                    {COUNTRY_CODES.map((code) => (
+                      <SelectItem key={code} value={code}>{countryName(code, 'en')}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -1704,6 +1903,14 @@ export function GuestDetailsStep({
               </div>
             </div>
 
+            <GuestBreakdown
+              positions={positions}
+              labelFor={(position) =>
+                categories.find((entry) => entry.categoryId === position.category_id)?.label ?? position.room_label
+              }
+              ageGroups={guestRules.childAgeGroups}
+            />
+
             {unavailableLines.length > 0 && (
               <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
                 Availability changed for {unavailableLines.map((line) => line.label).join(', ')}. Go back and adjust
@@ -1724,10 +1931,7 @@ export function GuestDetailsStep({
                 <span className="text-muted-foreground">Discount</span>
                 <span className="font-semibold text-foreground">{formatCurrency(0)}</span>
               </div>
-              <div className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-muted-foreground">Local tax preview</span>
-                <span className="text-muted-foreground">not included · approx. {formatCurrency(taxPreview)}</span>
-              </div>
+              <LocalTaxRow amount={localTax} rules={guestRules} />
             </div>
 
             {selectedExtras.length > 0 && (

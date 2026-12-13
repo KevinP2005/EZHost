@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { SendHorizonal, LoaderCircle, Plus, X } from 'lucide-react'
+import { Eye, SendHorizonal, LoaderCircle, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ const SUPPORTED_LANGUAGES = [
 
 interface EmailComposerProps {
   stayId: string
+  propertyId: string
   defaultRecipient: string
   hotelName: string
   canSend: boolean
@@ -42,17 +43,20 @@ const INITIAL_STATE: EmailComposerState = {
 
 export function EmailComposer({
   stayId,
+  propertyId,
   defaultRecipient,
   hotelName,
   canSend,
   onSent,
 }: EmailComposerProps) {
-  const systemTemplates = getSystemTemplates()
+  const systemTemplates = getSystemTemplates(propertyId)
   const [state, setState] = useState<EmailComposerState>({
     ...INITIAL_STATE,
     recipients: [defaultRecipient],
   })
   const [sending, setSending] = useState(false)
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null)
+  const [previewing, setPreviewing] = useState(false)
 
   function update<K extends keyof EmailComposerState>(key: K, value: EmailComposerState[K]) {
     setState((prev) => ({ ...prev, [key]: value }))
@@ -70,6 +74,28 @@ export function EmailComposer({
       subject: tmpl ? resolveSubject(tmpl, hotelName) : '',
       message: '',
     }))
+    setPreviewHtml(null)
+  }
+
+  /** Renders the mail server-side with the same code that sends it. Nothing is sent. */
+  async function handlePreview() {
+    if (!state.templateId) return
+
+    setPreviewing(true)
+    try {
+      const res = await fetch(`/api/stays/${stayId}/emails/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template_id: state.templateId, message: state.message || undefined }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : 'Vorschau konnte nicht erstellt werden.')
+      setPreviewHtml(body.html)
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Vorschau konnte nicht erstellt werden.')
+    } finally {
+      setPreviewing(false)
+    }
   }
 
   function setRecipient(index: number, value: string) {
@@ -269,8 +295,35 @@ export function EmailComposer({
           )}
         </div>
 
+        {previewHtml && (
+          <div className="space-y-1.5">
+            <Label>Vorschau</Label>
+            {/* No allow-scripts: the mail HTML can never run code here. allow-same-origin
+                only lets the frame load the mail's images like a mail client would. */}
+            <iframe
+              title="E-Mail-Vorschau"
+              sandbox="allow-same-origin"
+              srcDoc={previewHtml}
+              className="h-[720px] w-full rounded-md border border-border bg-white"
+            />
+          </div>
+        )}
+
         {/* Send */}
-        <div className="flex justify-end pt-1">
+        <div className="flex justify-end gap-2 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handlePreview}
+            disabled={sending || previewing || !state.templateId}
+          >
+            {previewing ? (
+              <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden />
+            ) : (
+              <Eye className="mr-2 h-4 w-4" aria-hidden />
+            )}
+            Vorschau
+          </Button>
           <Button
             type="button"
             onClick={handleSend}

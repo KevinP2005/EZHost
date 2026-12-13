@@ -54,6 +54,8 @@ export const bookingPositionSchema = z.object({
   rate_label: z.string().min(1),
   room_label: z.string().min(1),
   nightly_rate: z.number().min(0),
+  /** Age group per child, one array per booked room. */
+  child_age_groups: z.array(z.array(z.string().min(1, 'Select the age of every child.'))).default([]),
   price_details: z.record(z.string(), z.unknown()).default({}),
 })
 
@@ -71,8 +73,14 @@ export const createReservationFlowSchema = z.object({
   extras_details: z.array(z.record(z.string(), z.unknown())).default([]),
   positions: z.array(bookingPositionSchema).min(1, 'Select at least one room category.'),
   primary_guest: z.object({
+    salutation: z.enum(['', 'MR', 'MS']).optional(),
+    title: z.string().max(40).optional(),
     name: z.string().min(1, 'Primary guest name is required'),
-    address: z.string().min(1, 'Address is required'),
+    /** Street line. */
+    address: z.string().min(1, 'Street is required'),
+    postalCode: z.string().max(20).optional(),
+    city: z.string().max(120).optional(),
+    country: z.string().regex(/^([A-Z]{2})?$/, 'Invalid country').optional(),
     birthDate: z.string().min(1, 'Date of birth is required'),
     phone: z.string().min(1, 'Phone number is required'),
     email: z.string().email('A valid email address is required'),

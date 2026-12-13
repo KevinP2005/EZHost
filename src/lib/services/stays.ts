@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createActivityLog } from '@/lib/services/activity'
+import { getPropertyGuestRules } from '@/lib/services/guest-rules'
+import { localTaxForRoom } from '@/lib/guest-rules'
 import type { Reservation, Stay, StayStatus, RegistrationStatus } from '@/lib/database.types'
 import type { CreateReservationFlowInput, UpdateStayInput } from '@/lib/schemas/stays'
 
@@ -78,6 +80,8 @@ export async function createReservationFromFlow(
 
   if (error) throw new Error(error.message)
 
+  await storeGuestAddressFields(supabase, reservation.primary_guest_id, input.primary_guest)
+
   const { data: stays, error: staysError } = await supabase
     .from('stays')
     .select('*')
@@ -85,6 +89,8 @@ export async function createReservationFromFlow(
     .order('stay_number')
 
   if (staysError) throw new Error(staysError.message)
+
+  const finalStays = await applyGuestRules(input, sortByStayIndex(stays ?? []))
 
   await createActivityLog(
     organizationId,
@@ -94,14 +100,75 @@ export async function createReservationFromFlow(
     reservation.id,
     {
       booking_status: input.booking_status,
-      stay_count: (stays ?? []).length,
+      stay_count: finalStays.length,
       total_amount: reservation.total_amount,
       currency: reservation.currency,
     },
     input.property_id
   )
 
-  return { ...reservation, stays: stays ?? [] }
+  return { ...reservation, stays: finalStays }
+}
+
+/**
+ * Salutation, title and the structured address are not parameters of the
+ * booking-flow RPC (added later, migration 012), so they are stored on the
+ * new guest right after it. A failure here must not lose the booking.
+ */
+async function storeGuestAddressFields(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  guestId: string | null,
+  guest: CreateReservationFlowInput['primary_guest'],
+) {
+  if (!guestId) return
+  const fields = {
+    salutation: guest.salutation || null,
+    title: guest.title?.trim() || null,
+    postal_code: guest.postalCode?.trim() || null,
+    city: guest.city?.trim() || null,
+    country: guest.country || null,
+  }
+  if (Object.values(fields).every((value) => value === null)) return
+  const { error } = await supabase.from('guests').update(fields).eq('id', guestId)
+  if (error) console.error('Could not store guest address fields', error.message)
+}
+
+/** stay_number is "<reservation_number>-<n>" as TEXT, so "-10" would sort before "-2". */
+function sortByStayIndex(stays: Stay[]) {
+  const index = (stay: Stay) => Number(stay.stay_number.split('-').pop()) || 0
+  return stays.slice().sort((a, b) => index(a) - index(b))
+}
+
+/**
+ * Stores local tax and the children's age groups on every stay. The RPC
+ * creates the stays position by position, `quantity` stays each, so the n-th
+ * stay belongs to the n-th room of the positions in order.
+ */
+async function applyGuestRules(input: CreateReservationFlowInput, stays: Stay[]): Promise<Stay[]> {
+  const rules = await getPropertyGuestRules(input.property_id)
+  const nights = Math.round(
+    (Date.parse(`${input.check_out_date}T00:00:00Z`) - Date.parse(`${input.check_in_date}T00:00:00Z`)) / 86_400_000,
+  )
+  const rooms = input.positions.flatMap((position) =>
+    Array.from({ length: position.quantity }, (_, room) => ({ position, ages: position.child_age_groups[room] ?? [] })),
+  )
+  if (rooms.length !== stays.length) return stays
+
+  const supabase = await createClient()
+  return Promise.all(
+    stays.map(async (stay, index) => {
+      const { position, ages } = rooms[index]
+      const localTax = localTaxForRoom({ adults: position.adults, children: position.children, nights }, rules.localTax)
+      const patch = {
+        local_tax_applicable: localTax != null,
+        local_tax_amount: localTax,
+        price_details: { ...(stay.price_details as Record<string, unknown> ?? {}), child_age_groups: ages },
+      }
+      const { data, error } = await supabase.from('stays').update(patch).eq('id', stay.id).select().single()
+      if (error) throw new Error(error.message)
+      return data as Stay
+    }),
+  )
 }
 
 export async function updateStay(
