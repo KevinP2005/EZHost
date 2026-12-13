@@ -8,7 +8,10 @@
  * stored text can never inject markup, links or scripts into a guest mail.
  */
 
-/** Text of the delivered design (block 5 up to the closing lines). */
+/**
+ * Text of the delivered design (block 5 up to the closing lines), without its
+ * request to send credit card details by email (removed on 13.12.2026).
+ */
 export const DEFAULT_GROUP_CONDITIONS = `<p><strong>Bitte beachten Sie:</strong></p>
 <ul><li>Für Gruppenkonditionen müssen mindestens 15 Zimmer und mindestens 20 Personen gebucht werden. Andernfalls gelten die FIT-Raten.</li>
 <li>Unsere Doppelbetten können nicht auseinandergeschoben werden, verfügen jedoch über zwei separate Matratzen. Insgesamt bieten wir 4 Zweibettzimmer mit getrennten Einzelbetten an, die ausdrücklich angefragt werden müssen.</li></ul>
@@ -30,8 +33,7 @@ export const DEFAULT_GROUP_CONDITIONS = `<p><strong>Bitte beachten Sie:</strong>
 <li>Der Restbetrag ist bis spätestens 5 Tage vor Anreise per Überweisung zu begleichen.</li>
 <li>Für Reisebüros mit Sitz außerhalb Europas wird die Gruppenreservierung nach Eingang einer rückerstattbaren Anzahlung von 500 € per Banküberweisung bestätigt.<br>Der Betrag wird nach Abreise zurückerstattet, sofern bei der Zimmerübergabe alles in Ordnung ist.</li></ul>
 <p>Bitte geben Sie bei der Überweisung die Buchungsnummer als Zahlungsreferenz an.</p>
-<p><strong>Bankverbindung:</strong><br><br>Raiffeisen Landesbank Tirol AG<br>BLZ: 36000<br>Konto-Nr.: 514216<br>IBAN: AT78 3600 0000 0051 4216<br>BIC/S.W.I.F.T.: RZTIAT22<br>UID: ATU82444419</p>
-<p>Zur Sicherstellung der Buchung bitten wir um Übermittlung der Kreditkartendetails (Nummer, Ablaufdatum) sowie der Verrechnungsinformationen.</p>`
+<p><strong>Bankverbindung:</strong><br><br>Raiffeisen Landesbank Tirol AG<br>BLZ: 36000<br>Konto-Nr.: 514216<br>IBAN: AT78 3600 0000 0051 4216<br>BIC/S.W.I.F.T.: RZTIAT22<br>UID: ATU82444419</p>`
 
 const ALLOWED = new Set(['p', 'ul', 'li', 'strong', 'em', 'br'])
 
