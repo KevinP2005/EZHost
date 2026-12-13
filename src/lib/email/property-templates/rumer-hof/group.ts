@@ -178,7 +178,7 @@ ${HEADER_MOBILE_CSS}
 @media only screen and (max-width:340px){
 .g-foot-left,.g-foot-right{display:block!important;width:auto!important;box-sizing:border-box!important}
 .g-foot-left{padding-bottom:0!important}
-.g-foot-right{padding:8px 20px 39px!important}
+.g-foot-right{padding:8px 20px 39px!important;text-align:left!important}
 }`
 
 function renderHtml(data: OfferEmailData, options: RenderOfferOptions) {
@@ -199,7 +199,7 @@ ${bookingButton(data, `jetzt kostenpflichtig für ${formatMoney(data.offerTotal,
 
   const footerCell = `${FONT}font-size:14px;line-height:22.4px;color:#ffffff;vertical-align:top;`
   const rows = `
-${introSection(data, options, info)}
+${introSection(data, options, info, 'middle')}
 
 </td></tr>
 <tr><td align="center" bgcolor="#cdcdcd" style="background-color:#cdcdcd;padding:20px 0 30px;">
@@ -226,7 +226,7 @@ ${signatureBlock(data, RUMER_HOF.signature)}`)}
 <table role="presentation" class="wrap" width="600" bgcolor="${GOLD}" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background-color:${GOLD};border-collapse:collapse;">
 <tr>
 <td class="g-foot g-foot-left" width="50%" valign="top" style="${footerCell}padding:20px 0 39px 20px;text-align:left;"><strong>${escapeHtml(RUMER_HOF.legalName)}</strong><br>${info.addressLines.map(escapeHtml).join('<br>')}</td>
-<td class="g-foot g-foot-right" width="50%" valign="top" style="${footerCell}padding:20px 20px 39px 0;text-align:left;">${footerLink(options, info.phoneHref, 'telefon.png', info.phone)}<br>
+<td class="g-foot g-foot-right" width="50%" valign="middle" align="right" style="${footerCell}padding:20px 20px 39px 0;text-align:right;vertical-align:middle;">${footerLink(options, info.phoneHref, 'telefon.png', info.phone)}<br>
 ${footerLink(options, `mailto:${info.email}`, 'mail.png', info.email)}<br>
 ${footerLink(options, info.website, 'web.png', info.websiteLabel)}</td>
 </tr></table>

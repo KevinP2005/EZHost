@@ -79,8 +79,17 @@ export const HEADER_MOBILE_CSS = `.m-hdr{font-size:12px!important;line-height:19
 .m-logo{padding-left:6px!important;height:98px!important;width:46%!important}
 .m-logo img{width:calc(100% - 2px)!important;max-width:200px!important}`
 
-/** White box with logo, contact links, hero image and blocks 1–4. */
-export function introSection(data: OfferEmailData, options: RenderOfferOptions, info: ContactInfo) {
+/**
+ * White box with logo, contact links, hero image and blocks 1–4.
+ * `contacts`: 'bottom' puts the phone/mail lines at the bottom of the logo row
+ * (offer design), 'middle' centres them vertically on the logo (group offer).
+ */
+export function introSection(
+  data: OfferEmailData,
+  options: RenderOfferOptions,
+  info: ContactInfo,
+  contacts: 'bottom' | 'middle' = 'bottom',
+) {
   const icon = (file: string) =>
     `<img src="${escapeHtml(asset(options.assetBaseUrl, file))}" width="16" height="16" alt="" style="vertical-align:-1px;margin-right:7px;border:0;">`
   const link = (href: string, content: string) =>
@@ -90,7 +99,10 @@ export function introSection(data: OfferEmailData, options: RenderOfferOptions, 
 <tr><td style="padding:0;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:collapse;"><tr>
 <td class="m-logo" width="50%" valign="middle" style="padding:7px 0 0 15px;height:120px;vertical-align:middle;"><img src="${escapeHtml(asset(options.assetBaseUrl, 'logo.png'))}" width="200" height="60" alt="Rumer Hof – Hotel Restaurant" style="display:block;width:200px;max-width:100%;height:auto;border:0;"></td>
-<td class="m-hdr" valign="bottom" align="right" style="${TEXT_CELL}padding:7px 10px 20px 0;text-align:right;vertical-align:bottom;">
+${contacts === 'middle'
+    // Same top/bottom padding as the logo cell, so both centre on the same line.
+    ? `<td class="m-hdr" valign="middle" align="right" style="${TEXT_CELL}padding:7px 10px 0 0;text-align:right;vertical-align:middle;">`
+    : `<td class="m-hdr" valign="bottom" align="right" style="${TEXT_CELL}padding:7px 10px 20px 0;text-align:right;vertical-align:bottom;">`}
 ${link(info.phoneHref, `${icon('kopftelefon.png')}${escapeHtml(info.phone)}`)}
 ${link(`mailto:${info.email}`, `${icon('kopfmail.png')}${escapeHtml(info.email)}`)}
 </td></tr></table>
@@ -134,6 +146,40 @@ ${finePrintBlock()}
 </td></tr></table>`
 }
 
+/**
+ * Classic Outlook for Windows (Word engine) ignores max-width, so the
+ * `width:100%;max-width:600px` boxes would fill the whole window there. Each
+ * box gets a centred 600px table around it that only Outlook sees
+ * (conditional comments); every other client ignores it.
+ */
+export function centerForOutlook(html: string) {
+  const open = /<table\b[^>]*\bclass="wrap"[^>]*>/g
+  let out = ''
+  let last = 0
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    // Find the </table> that closes this box, skipping nested tables.
+    const tags = /<table\b|<\/table>/g
+    tags.lastIndex = match.index + match[0].length
+    let depth = 1
+    let end = -1
+    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+      depth += tag[0] === '</table>' ? -1 : 1
+      if (depth === 0) {
+        end = tag.index + tag[0].length
+        break
+      }
+    }
+    if (end < 0) break
+    out += html.slice(last, match.index)
+      + '<!--[if mso]><table role="presentation" width="600" align="center" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->'
+      + html.slice(match.index, end)
+      + '<!--[if mso]></td></tr></table><![endif]-->'
+    last = end
+    open.lastIndex = end
+  }
+  return out + html.slice(last)
+}
+
 /** Full document: rows are the cells of the outer grey table, top to bottom. */
 export function documentShell({ css, topPadding, rows }: { css: string; topPadding: string; rows: string }) {
   return `<!doctype html>
@@ -142,15 +188,18 @@ export function documentShell({ css, topPadding, rows }: { css: string; topPaddi
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
 <title>${escapeHtml(RUMER_HOF.subject)}</title>
 <style>
+:root{color-scheme:light only;supported-color-schemes:light only}
 ${css}
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:#e6e6e6;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#e6e6e6" style="background-color:#e6e6e6;border-collapse:collapse;">
 <tr><td align="center" style="padding:${topPadding} 0 0;">
-${rows}
+${centerForOutlook(rows)}
 </table>
 </body>
 </html>`
